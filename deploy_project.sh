@@ -58,6 +58,9 @@ SITE_TARGET_PORT="80"
 HEALTH_PATH="/"
 DOMAIN=""
 INCLUDE_WWW="yes"
+# Serve robots.txt with "Disallow: /" and send X-Robots-Tag: noindex. Set this
+# to yes for every test, staging and preview hostname.
+ROBOTS_NOINDEX="no"
 ENABLE_SSL="yes"
 SSL_EMAIL=""
 APP_ENV_SOURCE=""
@@ -106,6 +109,7 @@ if [[ -z "$CONFIG_FILE" || "$NON_INTERACTIVE" != "yes" ]]; then
     prompt_value HEALTH_PATH "Health check path, such as / or /api/health"
     prompt_value DOMAIN "Primary domain"
     prompt_value INCLUDE_WWW "Include www: yes or no"
+    prompt_value ROBOTS_NOINDEX "Block search engine indexing: yes or no"
     prompt_value ENABLE_SSL "Enable Let's Encrypt SSL: yes or no"
     if [[ "${ENABLE_SSL,,}" =~ ^(yes|y|1|true)$ ]]; then
         prompt_value SSL_EMAIL "Let's Encrypt email"
@@ -116,6 +120,7 @@ fi
 PROJECT_NAME="${PROJECT_NAME,,}"
 GIT_AUTH_MODE="${GIT_AUTH_MODE,,}"
 INCLUDE_WWW="${INCLUDE_WWW,,}"
+ROBOTS_NOINDEX="${ROBOTS_NOINDEX,,}"
 ENABLE_SSL="${ENABLE_SSL,,}"
 DOMAIN="${DOMAIN,,}"
 
@@ -155,6 +160,7 @@ require_root_secret_file() {
 }
 
 normalize_yes_no INCLUDE_WWW
+normalize_yes_no ROBOTS_NOINDEX
 normalize_yes_no ENABLE_SSL
 
 if [[ ! "$PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]{0,62}$ ]]; then
@@ -462,6 +468,9 @@ success "Ingress is serving: $health_url returned $health_status"
 site_args=(--domain "$DOMAIN" --port "$SITE_PORT")
 if [[ "$INCLUDE_WWW" == "yes" ]]; then
     site_args+=(--www)
+fi
+if [[ "$ROBOTS_NOINDEX" == "yes" ]]; then
+    site_args+=(--noindex)
 fi
 if [[ "$ENABLE_SSL" == "yes" ]]; then
     site_args+=(--ssl --email "$SSL_EMAIL")

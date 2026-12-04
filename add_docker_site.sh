@@ -13,11 +13,15 @@ PORT=""
 EMAIL=""
 INCLUDE_WWW="no"
 ENABLE_SSL="no"
+ROBOTS_NOINDEX="no"
 
 usage() {
     cat <<'EOF'
 Usage:
-  sudo bash add_docker_site.sh --domain example.com --port 8081 [--www] [--ssl --email admin@example.com]
+  sudo bash add_docker_site.sh --domain example.com --port 8081 [--www] [--noindex] [--ssl --email admin@example.com]
+
+--noindex serves robots.txt with "Disallow: /" and sends X-Robots-Tag on every
+response. Use it for test and staging hostnames.
 
 The site's Docker Nginx container must publish only to loopback:
   127.0.0.1:8081:80
@@ -31,6 +35,7 @@ while (( $# > 0 )); do
         --email) EMAIL="${2:-}"; shift 2 ;;
         --www) INCLUDE_WWW="yes"; shift ;;
         --ssl) ENABLE_SSL="yes"; shift ;;
+        --noindex) ROBOTS_NOINDEX="yes"; shift ;;
         --help|-h) usage; exit 0 ;;
         *) error "Unknown argument: $1"; usage; exit 1 ;;
     esac
@@ -89,6 +94,25 @@ if [[ -e "$SITE_CONFIG" ]]; then
 fi
 install -d -m 0755 "$SITE_LOG_DIR"
 
+ROBOTS_BLOCK=""
+if [[ "$ROBOTS_NOINDEX" == "yes" ]]; then
+    # add_header is not inherited by a location that declares its own, so the
+    # header is repeated inside the robots.txt location.
+    ROBOTS_BLOCK=$(cat <<'ROBOTS'
+
+    # Test or staging site: keep it out of search engines.
+    add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet" always;
+
+    location = /robots.txt {
+        add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet" always;
+        default_type text/plain;
+        return 200 "User-agent: *\nDisallow: /\n";
+    }
+ROBOTS
+)
+fi
+
+
 cat > "$SITE_CONFIG" <<EOF
 # Managed by add_docker_site.sh
 server {
@@ -104,7 +128,7 @@ server {
         proxy_pass http://127.0.0.1:$PORT;
         include /etc/nginx/snippets/docker-proxy.conf;
     }
-}
+$ROBOTS_BLOCK}
 EOF
 
 ln -sfn "$SITE_CONFIG" "$SITE_LINK"
@@ -120,6 +144,7 @@ cat > "$SITE_METADATA" <<EOF
 DOMAIN=$DOMAIN
 PORT=$PORT
 INCLUDE_WWW=$INCLUDE_WWW
+ROBOTS_NOINDEX=$ROBOTS_NOINDEX
 EOF
 chmod 0644 "$SITE_METADATA"
 
