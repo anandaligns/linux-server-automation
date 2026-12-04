@@ -40,12 +40,24 @@ proxy_buffering off;
 EOF
 
 rm -f /etc/nginx/sites-enabled/default
+# Without a 443 default_server, a TLS request carrying an unknown or absent SNI
+# falls through to the first HTTPS block Nginx parsed, which answers with that
+# site's certificate. On a host serving several clients that leaks one client's
+# domain on another's address. ssl_reject_handshake (Nginx >= 1.19.4) refuses the
+# handshake outright and needs no certificate of its own.
 cat > /etc/nginx/sites-available/000-default-catchall.conf <<'EOF'
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
     server_name _;
     return 444;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
 }
 EOF
 ln -sfn /etc/nginx/sites-available/000-default-catchall.conf /etc/nginx/sites-enabled/000-default-catchall.conf

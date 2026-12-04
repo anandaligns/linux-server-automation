@@ -62,6 +62,10 @@ cat > /etc/systemd/system/docker-host-firewall.service <<'EOF'
 Description=Protect Docker published ports from direct external access
 After=docker.service network-online.target
 Requires=docker.service
+# A oneshot that only runs at boot leaves the DOCKER-USER jump unapplied after a
+# daemon restart or a Docker package upgrade, silently exposing published ports.
+# PartOf makes systemd restart this unit with docker.service.
+PartOf=docker.service
 
 [Service]
 Type=oneshot

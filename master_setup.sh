@@ -27,6 +27,7 @@ echo "  - Docker Engine, Buildx, and Docker Compose"
 echo "  - Shared host Nginx reverse proxy and Certbot"
 echo "  - UFW plus Docker-port firewall protection"
 echo "  - Fail2Ban and safe SSH key authentication"
+echo "  - A daily Postgres backup timer writing to /srv/backups"
 echo "  - Multi-key support for every .pub file here"
 echo
 
@@ -95,22 +96,25 @@ if [[ "$confirmation" != "SETUP" ]]; then
     exit 0
 fi
 
-step "1/6 Base server and SSH keys"
+step "1/7 Base server and SSH keys"
 bash "$SCRIPT_DIR/setup_server.sh"
 
-step "2/6 Docker Engine and Compose"
+step "2/7 Docker Engine and Compose"
 bash "$SCRIPT_DIR/setup_docker.sh"
 
-step "3/6 Shared host Nginx and Certbot"
+step "3/7 Shared host Nginx and Certbot"
 bash "$SCRIPT_DIR/setup_nginx.sh"
 
-step "4/6 Firewall"
+step "4/7 Firewall"
 bash "$SCRIPT_DIR/setup_ufw.sh"
 
-step "5/6 Fail2Ban"
+step "5/7 Fail2Ban"
 bash "$SCRIPT_DIR/setup_fail2ban.sh"
 
-step "6/6 Optional SSH hardening"
+step "6/7 Daily database backups"
+bash "$SCRIPT_DIR/setup_backups.sh"
+
+step "7/7 Optional SSH hardening"
 echo "Before disabling root/password login, open a SECOND terminal on your Mac and test:"
 echo
 if [[ -n "$SERVER_IP" ]]; then

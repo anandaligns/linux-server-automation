@@ -1,0 +1,13 @@
+# Managed by setup_backups.sh
+[Unit]
+Description=Daily Postgres backups for every deployed project
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# Catch up after a reboot or a host that was powered off at the scheduled time.
+Persistent=true
+# Spread the start so several hosts do not dump at the same instant.
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

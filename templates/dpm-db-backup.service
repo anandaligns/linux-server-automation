@@ -1,0 +1,11 @@
+# Managed by setup_backups.sh. __SCRIPT_DIR__ is substituted at install time.
+[Unit]
+Description=Dump every project Postgres database to /srv/backups
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=__SCRIPT_DIR__/backup_databases.sh
+Nice=10
+IOSchedulingClass=idle

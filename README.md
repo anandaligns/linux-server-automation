@@ -237,6 +237,43 @@ Allow inbound TCP:
 
 Do not expose `3000`, `5432`, `8081`, `8082`, or future internal site ports in the provider's cloud firewall. On Hostinger this lives in hPanel -> VPS -> Firewall, and it is permissive by default, so UFW on the host is doing the real filtering.
 
+## Database backups
+
+`bootstrap` installs a `dpm-db-backup.timer` that runs daily at 02:30 and writes
+one gzipped `pg_dumpall` per database into `/srv/backups/PROJECT/`, keeping the
+newest 14. Every project under `/srv/sites` is discovered automatically: any
+Compose service whose image matches `postgres`, `postgis` or `timescale` is
+dumped using that service's own `POSTGRES_USER`.
+
+Run one immediately:
+
+```bash
+sudo bash /root/bash_scripts/manage.sh backup
+```
+
+Check the schedule and the last result:
+
+```bash
+systemctl list-timers dpm-db-backup.timer
+journalctl -u dpm-db-backup.service -n 50
+```
+
+Restore one database into a running project:
+
+```bash
+cd /srv/sites/digitalphy
+gunzip -c /srv/backups/digitalphy/digitalphy-postgres-20261204_023000.sql.gz \
+  | docker compose exec -T postgres psql -U postgres
+```
+
+The dumps are written with `--clean --if-exists`, so a restore drops and
+recreates the objects it owns. Test a restore before you need one.
+
+**These dumps live on the same disk as the databases.** That covers a bad
+migration or a dropped table, not a failed disk or a lost server. Copy them off
+this host — to object storage or another machine — before treating them as
+backups.
+
 ## Maintenance
 
 Update the shared toolkit:
@@ -252,6 +289,7 @@ sudo bash /root/bash_scripts/manage.sh status
 sudo nginx -t
 sudo fail2ban-client status
 sudo ufw status verbose
+systemctl list-timers dpm-db-backup.timer
 ```
 
 Inspect one website:

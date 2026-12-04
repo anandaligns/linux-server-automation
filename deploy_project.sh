@@ -46,6 +46,9 @@ GIT_SSH_KEY=""
 GITHUB_TOKEN_FILE=""
 SITE_DIR=""
 COMPOSE_FILE="docker-compose.yml"
+# Building images on the host leaves the previous build's layers untagged. They
+# are never reused and accumulate with every deployment.
+PRUNE_AFTER_DEPLOY="yes"
 SITE_PORT=""
 # Container port the site publishes to loopback. 80 suits a project that ships
 # its own Nginx; an API or a standalone Next.js server listens on 3000 instead.
@@ -464,6 +467,16 @@ if [[ "$ENABLE_SSL" == "yes" ]]; then
     site_args+=(--ssl --email "$SSL_EMAIL")
 fi
 bash "$SCRIPT_DIR/add_docker_site.sh" "${site_args[@]}"
+
+if [[ "${PRUNE_AFTER_DEPLOY,,}" =~ ^(yes|y|1|true)$ ]]; then
+    step "Reclaiming space from superseded image layers"
+    # Dangling images only: untagged layers no longer referenced by any image.
+    # Never -a, which would delete images other projects still depend on.
+    docker image prune -f
+    # Build cache older than a week. Recent entries keep rebuilds fast.
+    docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
+    df -h / | awk 'NR==2 {print "Root filesystem: "$4" free of "$2}'
+fi
 
 success "$PROJECT_NAME is deployed from $REPO_URL"
 echo "Project directory: $SITE_DIR"
