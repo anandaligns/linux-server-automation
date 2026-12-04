@@ -1,0 +1,22 @@
+# Managed by setup_nginx.sh
+#
+# add_docker_site.sh gives every domain its own directory under
+# /var/log/nginx/docker-sites/DOMAIN/. Ubuntu's packaged nginx logrotate rule
+# globs /var/log/nginx/*.log, which does not descend into subdirectories, so
+# these files are rotated by this drop-in instead.
+
+/var/log/nginx/docker-sites/*/*.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        if [ -f /run/nginx.pid ]; then
+            kill -USR1 "$(cat /run/nginx.pid)"
+        fi
+    endscript
+}

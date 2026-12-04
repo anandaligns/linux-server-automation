@@ -50,6 +50,14 @@ server {
 EOF
 ln -sfn /etc/nginx/sites-available/000-default-catchall.conf /etc/nginx/sites-enabled/000-default-catchall.conf
 
+step "Rotating the per-site access and error logs"
+# Ubuntu's own /etc/logrotate.d/nginx matches /var/log/nginx/*.log only, which is
+# a single level. add_docker_site.sh writes to /var/log/nginx/docker-sites/DOMAIN/,
+# so without this rule every site's logs grow until the disk is full.
+install -m 0644 "$SCRIPT_DIR/templates/logrotate-nginx-docker-sites" \
+    /etc/logrotate.d/nginx-docker-sites
+logrotate --debug /etc/logrotate.d/nginx-docker-sites >/dev/null
+
 nginx -t
 systemctl enable --now nginx
 systemctl reload nginx

@@ -47,6 +47,12 @@ GITHUB_TOKEN_FILE=""
 SITE_DIR=""
 COMPOSE_FILE="docker-compose.yml"
 SITE_PORT=""
+# Container port the site publishes to loopback. 80 suits a project that ships
+# its own Nginx; an API or a standalone Next.js server listens on 3000 instead.
+SITE_TARGET_PORT="80"
+# Path used to decide the containers are serving. An API commonly answers 404
+# on "/", so point this at a real route when "/" is not served.
+HEALTH_PATH="/"
 DOMAIN=""
 INCLUDE_WWW="yes"
 ENABLE_SSL="yes"
@@ -93,6 +99,8 @@ if [[ -z "$CONFIG_FILE" || "$NON_INTERACTIVE" != "yes" ]]; then
     prompt_value GIT_BRANCH "Git branch"
     prompt_value GIT_AUTH_MODE "Git authentication: public, ssh, or token"
     prompt_value SITE_PORT "Unique loopback port, such as 8081"
+    prompt_value SITE_TARGET_PORT "Container port behind it (80 for a project Nginx, 3000 for a bare API)"
+    prompt_value HEALTH_PATH "Health check path, such as / or /api/health"
     prompt_value DOMAIN "Primary domain"
     prompt_value INCLUDE_WWW "Include www: yes or no"
     prompt_value ENABLE_SSL "Enable Let's Encrypt SSL: yes or no"
@@ -157,6 +165,14 @@ if [[ ! "$GIT_BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] ||
 fi
 if [[ ! "$SITE_PORT" =~ ^[0-9]+$ ]] || (( SITE_PORT < 1024 || SITE_PORT > 65535 )); then
     error "SITE_PORT must be a number from 1024 through 65535."
+    exit 1
+fi
+if [[ ! "$SITE_TARGET_PORT" =~ ^[0-9]+$ ]] || (( SITE_TARGET_PORT < 1 || SITE_TARGET_PORT > 65535 )); then
+    error "SITE_TARGET_PORT must be a number from 1 through 65535."
+    exit 1
+fi
+if [[ "$HEALTH_PATH" != /* || "$HEALTH_PATH" =~ [[:space:]] ]]; then
+    error "HEALTH_PATH must be an absolute path such as / or /api/health."
     exit 1
 fi
 if [[ ! "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]]; then
@@ -402,8 +418,8 @@ if jq -e '.services[]?.ports[]? | select((.host_ip // "0.0.0.0") == "0.0.0.0" or
     exit 1
 fi
 
-if ! jq -e --arg port "$SITE_PORT" '.services[]?.ports[]? | select((.host_ip // "") == "127.0.0.1" and (.published | tostring) == $port and (.target | tostring) == "80")' "$compose_json" >/dev/null; then
-    error "No container publishes 127.0.0.1:$SITE_PORT to container port 80."
+if ! jq -e --arg port "$SITE_PORT" --arg target "$SITE_TARGET_PORT" '.services[]?.ports[]? | select((.host_ip // "") == "127.0.0.1" and (.published | tostring) == $port and (.target | tostring) == $target)' "$compose_json" >/dev/null; then
+    error "No container publishes 127.0.0.1:$SITE_PORT to container port $SITE_TARGET_PORT."
     error "Apply the host-gateway Compose template before deploying."
     exit 1
 fi
@@ -418,19 +434,27 @@ step "Building and starting containers"
 )
 
 step "Waiting for the website ingress"
+# Any HTTP status proves the container is accepting and answering requests, which
+# is what this gate is for. 4xx counts: an API that 404s on "/" or 401s without a
+# token is still serving. A connection failure reports 000, and 5xx means the app
+# is up but broken, so both keep waiting.
+health_url="http://127.0.0.1:$SITE_PORT$HEALTH_PATH"
 site_ready="no"
+health_status="000"
 for _ in {1..30}; do
-    if curl -fsS --max-time 4 "http://127.0.0.1:$SITE_PORT/" >/dev/null; then
+    health_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 4 "$health_url" || echo 000)"
+    if [[ "$health_status" =~ ^[234][0-9][0-9]$ ]]; then
         site_ready="yes"
         break
     fi
     sleep 2
 done
 if [[ "$site_ready" != "yes" ]]; then
-    error "The containers started, but 127.0.0.1:$SITE_PORT did not become healthy."
+    error "The containers started, but $health_url did not answer (last status: $health_status)."
     echo "Inspect with: cd $SITE_DIR && docker compose logs --tail=100"
     exit 1
 fi
+success "Ingress is serving: $health_url returned $health_status"
 
 site_args=(--domain "$DOMAIN" --port "$SITE_PORT")
 if [[ "$INCLUDE_WWW" == "yes" ]]; then

@@ -13,7 +13,9 @@ TIMEZONE="${TIMEZONE:-Asia/Kolkata}"
 NEW_HOSTNAME="${NEW_HOSTNAME:-docker-web-host}"
 NEW_USER="${NEW_USER:-anand}"
 SERVER_IP="${SERVER_IP:-}"
-PASSWORDLESS_SUDO="${PASSWORDLESS_SUDO:-yes}"
+PASSWORDLESS_SUDO="${PASSWORDLESS_SUDO:-no}"
+SWAP_SIZE_MB="${SWAP_SIZE_MB:-4096}"
+SWAP_SKIP_RAM_MB="${SWAP_SKIP_RAM_MB:-16384}"
 
 echo
 echo "=============================================="
@@ -31,7 +33,7 @@ echo
 mapfile -d '' -t PUBLIC_KEYS < <(find "$SCRIPT_DIR" -maxdepth 1 -type f -name '*.pub' -print0 | sort -z)
 if (( ${#PUBLIC_KEYS[@]} == 0 )); then
     error "No .pub files were found in $SCRIPT_DIR"
-    echo "Copy at least one public key, for example dpm_do.pub, beside this script."
+    echo "Copy at least one public key, for example anand-hostinger.pub, beside this script."
     exit 1
 fi
 
@@ -74,12 +76,15 @@ if [[ ! -e "/usr/share/zoneinfo/$TIMEZONE" ]]; then
 fi
 
 export SCRIPT_DIR TIMEZONE NEW_HOSTNAME NEW_USER SERVER_IP PASSWORDLESS_SUDO
+export SWAP_SIZE_MB SWAP_SKIP_RAM_MB
 
 echo
 echo "Final configuration:"
 echo "  Timezone: $TIMEZONE"
 echo "  Hostname: $NEW_HOSTNAME"
 echo "  Admin user: $NEW_USER"
+echo "  Passwordless sudo: $PASSWORDLESS_SUDO"
+echo "  Swap: ${SWAP_SIZE_MB} MB unless RAM is above ${SWAP_SKIP_RAM_MB} MB"
 echo "  SSH keys: ${#PUBLIC_KEYS[@]}"
 echo "  Host gateway: Nginx on ports 80 and 443"
 echo "  Site containers: unique 127.0.0.1 ports (8081, 8082, ...)"
@@ -109,10 +114,12 @@ step "6/6 Optional SSH hardening"
 echo "Before disabling root/password login, open a SECOND terminal on your Mac and test:"
 echo
 if [[ -n "$SERVER_IP" ]]; then
-    echo "  ssh -i ~/.ssh/dpm_do $NEW_USER@$SERVER_IP"
+    echo "  ssh $NEW_USER@$SERVER_IP"
 else
-    echo "  ssh -i ~/.ssh/dpm_do $NEW_USER@YOUR_SERVER_IP"
+    echo "  ssh $NEW_USER@YOUR_SERVER_IP"
 fi
+echo "Or, with the Mac SSH alias configured for this host:"
+echo "  ssh hostinger-admin"
 echo
 warning "Keep this current root session open until that second login succeeds."
 read -r -p "After the second login succeeds, type HARDEN. Type SKIP to leave SSH unchanged: " harden_confirmation

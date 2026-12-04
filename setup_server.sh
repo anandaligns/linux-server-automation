@@ -12,9 +12,15 @@ require_ubuntu
 TIMEZONE="${TIMEZONE:-Asia/Kolkata}"
 NEW_HOSTNAME="${NEW_HOSTNAME:-docker-web-host}"
 NEW_USER="${NEW_USER:-anand}"
-PASSWORDLESS_SUDO="${PASSWORDLESS_SUDO:-yes}"
-SWAP_SIZE_MB="${SWAP_SIZE_MB:-2048}"
+# "no" keeps sudo asking for the admin's password, so a stolen SSH key is not
+# by itself root on this host. Set it to "yes" only for unattended CI deploys.
+PASSWORDLESS_SUDO="${PASSWORDLESS_SUDO:-no}"
+SWAP_SIZE_MB="${SWAP_SIZE_MB:-4096}"
 SWAP_FILE="${SWAP_FILE:-/swapfile}"
+# Swap is skipped only above this much RAM. Images are built on the host, and a
+# Next.js build on 2 vCPU will happily exhaust 8 GB alongside running containers,
+# so the old 4 GB cutoff left exactly the boxes that need swap without any.
+SWAP_SKIP_RAM_MB="${SWAP_SKIP_RAM_MB:-16384}"
 
 if ! validate_username "$NEW_USER"; then
     error "Invalid Linux username: $NEW_USER"
@@ -65,7 +71,11 @@ if [[ "$PASSWORDLESS_SUDO" =~ ^([Yy][Ee][Ss]|[Yy]|1|true)$ ]]; then
     chmod 0440 "/etc/sudoers.d/90-$NEW_USER"
     visudo -cf "/etc/sudoers.d/90-$NEW_USER"
 else
-    warning "Passwordless sudo was not enabled. The account currently has no password."
+    warning "Passwordless sudo was not enabled; sudo will ask $NEW_USER for a password."
+    if [[ "$(passwd -S "$NEW_USER" 2>/dev/null | awk '{print $2}')" != "P" ]]; then
+        warning "$NEW_USER has no password set, so sudo cannot authenticate yet."
+        warning "Set one now with: sudo passwd $NEW_USER"
+    fi
 fi
 
 NEW_USER="$NEW_USER" KEY_DIR="$SCRIPT_DIR" bash "$SCRIPT_DIR/sync_ssh_keys.sh"
@@ -87,7 +97,7 @@ else
     available_disk_kb="$(df --output=avail -k / | tail -1 | tr -d ' ')"
     required_disk_kb=$(( SWAP_SIZE_MB * 1024 + 2 * 1024 * 1024 ))
 
-    if (( total_memory_kb >= 4 * 1024 * 1024 )); then
+    if (( total_memory_kb >= SWAP_SKIP_RAM_MB * 1024 )); then
         info "Host has $(( total_memory_kb / 1024 )) MB RAM; skipping swap creation."
     elif (( available_disk_kb < required_disk_kb )); then
         warning "Not enough free disk for a ${SWAP_SIZE_MB} MB swapfile. Skipping."

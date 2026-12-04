@@ -38,7 +38,7 @@ For the easiest first setup, the toolkit repository can be public because it con
 
 ## Case 1: fresh server and first website
 
-Open the DigitalOcean web console as `root`, then install Git and clone the standalone toolkit:
+Open the provider's web console as `root` (Hostinger: hPanel -> VPS -> Browser terminal), then install Git and clone the standalone toolkit:
 
 ```bash
 apt-get update
@@ -54,7 +54,7 @@ The bootstrap asks whether the hostname, timezone, admin username, and displayed
 Keep the first root session open. Before allowing SSH hardening, test the new login in a second Mac Terminal:
 
 ```bash
-ssh -i ~/.ssh/dpm_do anand@YOUR_SERVER_IP
+ssh anand@YOUR_SERVER_IP
 ```
 
 After the server setup is complete, create the website's deployment config and deploy it using the instructions below.
@@ -213,9 +213,11 @@ Visitors never type `:8081` or another internal port. Host Nginx routes each dom
 
 ## Server-login SSH keys
 
-Place every administrator's `.pub` file beside `manage.sh` before bootstrapping. The included `dpm_do.pub` is the public half of the Mac key `~/.ssh/dpm_do`.
+Place every administrator's `.pub` file beside `manage.sh` before bootstrapping. The included `anand-hostinger.pub` is the public half of the Mac key `~/.ssh/id_ed25519_hostinger`.
 
-Never place `~/.ssh/dpm_do` or any other private key in this folder. Private keys have no `.pub` extension.
+Bootstrap authorizes **every** `.pub` file it finds here, and then disables password and root login. A stale key left in this folder therefore keeps permanent access to the server, and a missing one locks you out. Audit this list before every bootstrap.
+
+Never place `~/.ssh/id_ed25519_hostinger` or any other private key in this folder. Private keys have no `.pub` extension.
 
 To add new administrator public keys later, put the `.pub` files beside the scripts and run:
 
@@ -225,7 +227,7 @@ sudo bash /root/bash_scripts/manage.sh sync-keys
 
 These server-login keys grant access to the server account. They are different from the per-repository GitHub deploy keys created by `deploy`.
 
-## DigitalOcean firewall
+## Provider firewall
 
 Allow inbound TCP:
 
@@ -233,7 +235,7 @@ Allow inbound TCP:
 - `80` for HTTP and certificate validation
 - `443` for HTTPS
 
-Do not expose `3000`, `5432`, `8081`, `8082`, or future internal site ports in the DigitalOcean Cloud Firewall.
+Do not expose `3000`, `5432`, `8081`, `8082`, or future internal site ports in the provider's cloud firewall. On Hostinger this lives in hPanel -> VPS -> Firewall, and it is permissive by default, so UFW on the host is doing the real filtering.
 
 ## Maintenance
 
